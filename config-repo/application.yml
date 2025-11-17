@@ -1,0 +1,9 @@
+spring:
+  data:
+    mongodb:
+      uri: mongodb://root:root123@mongo:27017/
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
