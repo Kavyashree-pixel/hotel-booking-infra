@@ -1,9 +1,25 @@
+server:
+  port: 8888
+
 spring:
-  data:
-    mongodb:
-      uri: mongodb://root:root123@mongo:27017/
+  application:
+    name: config-server
+
+  profiles:
+    active: native   # IMPORTANT – tells config server to read from local folder
+
+  cloud:
+    config:
+      server:
+        native:
+          search-locations: file:/config-repo   # Mounted from docker-compose
+
 management:
   endpoints:
     web:
       exposure:
-        include: health,info,prometheus
+        include: health,info
+
+
+
+

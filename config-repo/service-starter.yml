@@ -1,0 +1,23 @@
+spring:
+  application:
+    name: service-starter
+
+  data:
+    mongodb:
+      uri: mongodb://root:root123@mongo:27017/service_db?authSource=admin
+
+eureka:
+  client:
+    serviceUrl:
+      defaultZone: http://eureka:8761/eureka/
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+
+server:
+  port: 0
+
+

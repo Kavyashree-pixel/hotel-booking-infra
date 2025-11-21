@@ -1,0 +1,3 @@
+com\example\starter\config\EurekaConfig.class
+com\example\starter\controller\HealthController.class
+com\example\starter\StarterApplication.class

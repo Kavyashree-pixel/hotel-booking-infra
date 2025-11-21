@@ -1,179 +1,167 @@
-version: '3.8'
+version: '3.9'
 
-# hotel-booking-infra docker-compose (MongoDB version)
-# Contains all core infrastructure for your hospitality POC
 services:
-
-  # ---------- Eureka Service Registry ----------
-  eureka:
-    image: netflixoss/eureka:latest
-    container_name: infra_eureka
-    ports:
-      - "8761:8761"
-    environment:
-      - EUREKA_INSTANCE_HOSTNAME=eureka
-      - EUREKA_CLIENT_REGISTER_WITH_EUREKA=false
-      - EUREKA_CLIENT_FETCH_REGISTRY=false
-    networks:
-      - infra
-    restart: unless-stopped
-
-  # ---------- Config Server ----------
-  config-server:
-    image: springcloud/config-server:latest
-    container_name: infra_config
-    environment:
-      - SPRING_PROFILES_ACTIVE=native
-      - SPRING_CLOUD_CONFIG_SERVER_NATIVE_SEARCH_LOCATIONS=/config-repo
-    volumes:
-      - ./config-repo:/config-repo:ro
-    ports:
-      - "8888:8888"
-    networks:
-      - infra
-    restart: unless-stopped
-
-  # ---------- API Gateway ----------
-  gateway:
-    image: yourorg/gateway:latest
-    container_name: infra_gateway
-    ports:
-      - "8080:8080"
-    environment:
-      - SPRING_PROFILES_ACTIVE=local
-      - SPRING_CLOUD_CONFIG_URI=http://config-server:8888
-      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka:8761/eureka/
-    depends_on:
-      - config-server
-      - eureka
-    networks:
-      - infra
-    restart: unless-stopped
-
-  # ---------- MongoDB ----------
+  # ----------------
+  # MongoDB
+  # ----------------
   mongo:
     image: mongo:6.0
-    container_name: infra_mongo
+    container_name: mongo
     environment:
       MONGO_INITDB_ROOT_USERNAME: root
       MONGO_INITDB_ROOT_PASSWORD: root123
-    ports:
-      - "27017:27017"
     volumes:
       - mongo_data:/data/db
-    networks:
-      - infra
-    restart: unless-stopped
-
-  # ---------- Mongo Express (web UI) ----------
-  mongo-express:
-    image: mongo-express:latest
-    container_name: infra_mongo_express
-    environment:
-      - ME_CONFIG_MONGODB_SERVER=mongo
-      - ME_CONFIG_MONGODB_ADMINUSERNAME=root
-      - ME_CONFIG_MONGODB_ADMINPASSWORD=root123
-      - ME_CONFIG_BASICAUTH_USERNAME=admin
-      - ME_CONFIG_BASICAUTH_PASSWORD=admin
     ports:
-      - "8081:8081"
-    depends_on:
-      - mongo
+      - "27017:27017"
     networks:
-      - infra
-    restart: unless-stopped
+      - infra-net
 
-  # ---------- MongoDB Exporter (for Prometheus) ----------
-  mongo-exporter:
-    image: bitnami/mongodb-exporter:latest
-    container_name: infra_mongo_exporter
-    environment:
-      - MONGODB_URI=mongodb://root:root123@mongo:27017
-    ports:
-      - "9216:9216"
-    depends_on:
-      - mongo
-    networks:
-      - infra
-    restart: unless-stopped
-
-  # ---------- RabbitMQ ----------
+  # ----------------
+  # RabbitMQ
+  # ----------------
   rabbitmq:
     image: rabbitmq:3-management
-    container_name: infra_rabbitmq
+    container_name: rabbitmq
     ports:
       - "5672:5672"
       - "15672:15672"
     networks:
-      - infra
-    restart: unless-stopped
-
-  # ---------- Zipkin (distributed tracing) ----------
+      - infra-net
+  # ----------------
+  # Zipkin
+  # ----------------
   zipkin:
-    image: openzipkin/zipkin:2.23
-    container_name: infra_zipkin
+    image: openzipkin/zipkin:2.24
+    container_name: zipkin
     ports:
       - "9411:9411"
     networks:
-      - infra
-    restart: unless-stopped
-
-  # ---------- Prometheus ----------
-  prometheus:
-    image: prom/prometheus:latest
-    container_name: infra_prometheus
+      - infra-net
+  # ----------------
+  # Config Server
+  # ----------------
+  config-server:
+    build: ./config-server
+    container_name: config-server
+    ports:
+      - "8888:8888"
     volumes:
-      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
-      - prometheus_data:/prometheus
-    ports:
-      - "9090:9090"
-    networks:
-      - infra
-    restart: unless-stopped
-
-  # ---------- Grafana ----------
-  grafana:
-    image: grafana/grafana:9.0.0
-    container_name: infra_grafana
-    environment:
-      - GF_SECURITY_ADMIN_USER=admin
-      - GF_SECURITY_ADMIN_PASSWORD=admin
-    volumes:
-      - grafana_data:/var/lib/grafana
-    ports:
-      - "3000:3000"
-    networks:
-      - infra
-    depends_on:
-      - prometheus
-    restart: unless-stopped
-
-  # ---------- Example microservice placeholder ----------
-  user-service:
-    image: yourorg/user-service:latest
-    container_name: user_service
-    environment:
-      - SPRING_PROFILES_ACTIVE=local
-      - SPRING_DATA_MONGODB_URI=mongodb://root:root123@mongo:27017/user_db?authSource=admin
-      - SPRING_CLOUD_CONFIG_URI=http://config-server:8888
-      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka:8761/eureka/
-    ports:
-      - "8101:8101"
+      - ./config-repo:/config-repo
     depends_on:
       - mongo
+    networks:
+      - infra-net
+
+  # ----------------
+  # Eureka Server
+  # ----------------
+  eureka:
+    build: ./eureka-server
+    container_name: eureka
+    ports:
+      - "8761:8761"
+    depends_on:
+      - config-server
+    networks:
+      - infra-net
+
+  # ----------------
+  # API Gateway
+  # ----------------
+  gateway:
+    build: ./gateway-server
+    container_name: gateway
+    ports:
+      - "8080:8080"
+    depends_on:
       - eureka
       - config-server
     networks:
-      - infra
-    restart: on-failure
+      - infra-net
 
-  # Add other microservices similarly (hotel-service, booking-service, payment-service, etc.)
+  # ----------------
+  # Example service (service-starter)
+  # ----------------
+  service-starter:
+    build:
+      context: ./services/service-starter
+    container_name: service-starter
+    environment:
+      - SPRING_CONFIG_IMPORT=optional:configserver:http://config-server:8888
+      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka:8761/eureka/
+      - SPRING_DATA_MONGODB_URI=mongodb://root:root123@mongo:27017/service_db?authSource=admin
+    ports:
+      - "8081:8080"
+    depends_on:
+      - mongo
+      - config-server
+      - eureka
+    networks:
+      - infra-net
 
-networks:
-  infra:
-    driver: bridge
+  # ----------------
+  # Prometheus
+  # ----------------
+  prometheus:
+    image: prom/prometheus:v2.45.0
+    container_name: prometheus
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "9090:9090"
+    depends_on:
+      - service-starter
+    networks:
+      - infra-net
+
+  # ----------------
+  # Grafana
+  # ----------------
+  grafana:
+    image: grafana/grafana:9.5.0
+    container_name: grafana
+    depends_on:
+      - prometheus
+      - loki
+    ports:
+      - "3000:3000"
+    volumes:
+      - grafana_data:/var/lib/grafana
+    networks:
+      - infra-net
+
+  # ----------------
+  # Loki (logs)
+  # ----------------
+  loki:
+    image: grafana/loki:2.8.2
+    container_name: loki
+    ports:
+      - "3100:3100"
+    volumes:
+      - ./loki:/loki
+    command: -config.file=/etc/loki/local-config.yaml
+    networks:
+      - infra-net
+
+  # ----------------
+  # Promtail
+  # ----------------
+  promtail:
+    image: grafana/promtail:2.8.2
+    container_name: promtail
+    volumes:
+      - /var/log:/var/log
+      - ./monitoring/promtail-config.yml:/etc/promtail/promtail.yml:ro
+    command: -config.file=/etc/promtail/promtail.yml
+    networks:
+      - infra-net
 
 volumes:
   mongo_data:
-  prometheus_data:
   grafana_data:
+
+networks:
+  infra-net:
+    driver: bridge
